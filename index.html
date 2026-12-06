@@ -104,7 +104,8 @@ section[hidden],.banner[hidden],[hidden]{display:none!important}
     <a href="#escanear">Escanear</a><a href="#barriles">Barriles</a><a href="#clientes">Clientes y bodegas</a><a href="#reportes">Reportes</a>
   </nav>
 </header>
-<section id="login" hidden><div class="card"><h2 style="font-size:32px">Entrar</h2><form id="loginForm"><label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="username" required><label for="lPass">Clave</label><input id="lPass" type="password" autocomplete="current-password" required><button class="btn pri" style="width:100%;margin-top:14px" type="submit">Entrar</button><button class="btn" style="width:100%;margin-top:8px" type="button" id="signup">Primera vez: crear mi clave</button><p class="warn" id="lErr"></p><p class="hint" id="lMsg"></p></form></div></section>
+<section id="login" hidden><div class="card"><h2 style="font-size:32px">Entrar</h2><form id="loginForm"><label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="username" required><label for="lPass">Clave</label><input id="lPass" type="password" autocomplete="current-password" required><button class="btn pri" style="width:100%;margin-top:14px" type="submit">Entrar</button><button class="btn" style="width:100%;margin-top:8px" type="button" id="signup">Primera vez: crear mi clave</button><button class="btn" style="width:100%;margin-top:8px" type="button" id="forgot">Olvidé mi clave</button><p class="warn" id="lErr"></p><p class="hint" id="lMsg"></p></form></div></section>
+<section id="reset" hidden><div class="card"><h2 style="font-size:32px">Nueva clave</h2><form id="resetForm"><label for="rPass">Escribe tu nueva clave</label><input id="rPass" type="password" autocomplete="new-password" minlength="6" required><button class="btn pri" style="width:100%;margin-top:14px" type="submit">Guardar clave</button><p class="warn" id="rErr"></p></form></div></section>
 <main id="app" hidden>
   <p class="sync" id="sync">Cargando…</p>
 
@@ -471,12 +472,16 @@ async function enter(session){
 }
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();$('#lErr').textContent='';const {data,error}=await sb.auth.signInWithPassword({email:$('#lEmail').value.trim(),password:$('#lPass').value});if(error){$('#lErr').textContent='Correo o clave incorrectos.';return}enter(data.session)});
 $('#signup').addEventListener('click',async()=>{const email=$('#lEmail').value.trim(),password=$('#lPass').value;$('#lErr').textContent='';$('#lMsg').textContent='';if(!email||password.length<6){$('#lErr').textContent='Escribe tu correo y una clave de al menos 6 caracteres.';return}const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error){$('#lErr').textContent=/registered/i.test(error.message)?'Ese correo ya tiene clave: usa Entrar.':'No se pudo crear: '+error.message;return}if(data.session)enter(data.session);else $('#lMsg').textContent='Te enviamos un correo para confirmar. Ábrelo, confirma y vuelve aquí a Entrar.'});
+$('#forgot').addEventListener('click',async()=>{const email=$('#lEmail').value.trim();$('#lErr').textContent='';$('#lMsg').textContent='';if(!email){$('#lErr').textContent='Escribe tu correo arriba y vuelve a tocar aquí.';return}const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error){$('#lErr').textContent='No se pudo enviar: '+error.message;return}$('#lMsg').textContent='Te mandamos un correo. Abre el link y elige tu nueva clave.'});
+let recovering=/type=recovery/.test(location.hash);if(recovering){$('#reset').hidden=false}
+sb.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){recovering=true;$('#login').hidden=true;$('#app').hidden=true;$('#reset').hidden=false}});
+$('#resetForm').addEventListener('submit',async e=>{e.preventDefault();$('#rErr').textContent='';const {data,error}=await sb.auth.updateUser({password:$('#rPass').value});if(error){$('#rErr').textContent='No se pudo guardar: '+error.message;return}recovering=false;$('#reset').hidden=true;history.replaceState(null,'',location.pathname);const {data:s}=await sb.auth.getSession();enter(s.session)});
 $('#logout').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
 let reloadT=0;const softReload=()=>{clearTimeout(reloadT);reloadT=setTimeout(()=>{if(!pend&&!$('#app').hidden)loadAll().catch(()=>{})},800)};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')softReload()});
 sb.channel('cambios').on('postgres_changes',{event:'*',schema:'public',table:'kegs'},softReload).on('postgres_changes',{event:'*',schema:'public',table:'locations'},softReload).subscribe();
 render();
-sb.auth.getSession().then(({data})=>enter(data.session));
+sb.auth.getSession().then(({data})=>{if(!recovering)enter(data.session)});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
