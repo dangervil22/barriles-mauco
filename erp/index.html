@@ -21,6 +21,10 @@ h1{font-size:32px;line-height:1.1;margin:0 0 16px}
 h2{font-size:20px;margin:24px 0 10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.draft{background:#fff4e0;border:1px solid #f0d49b;color:#7a4b00;border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.lineas input,.lineas select{padding:8px;font-size:15px}
+.lineas td{padding:6px}
+.tot td{border:0;padding:4px 12px}
 .kpi .n{font-size:34px;font-weight:800;line-height:1}
 .kpi .l{color:var(--mut);font-size:14px;margin-top:6px}
 .kpi.warn .n{color:var(--acc)}
@@ -61,7 +65,7 @@ td.num,th.num{text-align:right;white-space:nowrap}
 <header id="top" hidden>
   <b>Mauco</b>
   <nav id="nav">
-    <a href="#inicio">Inicio</a><a href="#clientes">Clientes</a><a href="#estilos">Estilos</a><a href="#productos">Productos</a>
+    <a href="#inicio">Inicio</a><a href="#ventas">Ventas</a><a href="#clientes">Clientes</a><a href="#estilos">Estilos</a><a href="#productos">Productos</a>
   </nav>
   <span class="who" id="who"></span><button class="mini sec" id="salir">Salir</button>
 </header>
@@ -120,7 +124,7 @@ window.addEventListener('hashchange',router);
 function router(){
   const v=(location.hash||'#inicio').slice(1);
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
-  ({inicio:vistaInicio,clientes:vistaClientes,estilos:vistaEstilos,productos:vistaProductos}[v]||vistaInicio)();
+  ({inicio:vistaInicio,ventas:vistaVentas,clientes:vistaClientes,estilos:vistaEstilos,productos:vistaProductos}[v]||vistaInicio)();
 }
 
 // ---------- Inicio ----------
@@ -274,6 +278,80 @@ function formProducto(p){
     if(o.base_ila_tipo==='porcentaje'&&o.base_ila_valor>100){$('#fpErr').textContent='El porcentaje no puede pasar de 100.';return}
     const {error}=await sb.from('productos').update(o).eq('id',p.id);if(error){$('#fpErr').textContent=error.message;return}
     cerrar();toast('Producto guardado');vistaProductos();
+  });
+}
+
+
+// ---------- Ventas (borrador) ----------
+const DTE={33:'Factura',34:'Factura exenta',39:'Boleta',61:'Nota de crédito'};
+const fechaHoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtFecha=f=>f?f.split('-').reverse().join('-'):'';
+async function vistaVentas(){
+  $('#app').innerHTML=`<h1>Ventas</h1><div class="draft">Por ahora las ventas quedan como <b>borrador</b>: calculan neto, IVA e ILA, pero no se envían al SII. Cuando conectemos el proveedor de facturación aparecerá el botón Emitir.</div><div class="bar"><input class="search" id="q" placeholder="Buscar por cliente"><button id="nuevo">+ Nueva venta</button></div><div class="scroll" id="tabla"><p class="hint">Cargando…</p></div>`;
+  $('#nuevo').addEventListener('click',()=>formVenta());
+  const {data,error}=await sb.from('ventas').select('*,clientes(razon_social,nombre_fantasia)').order('creado',{ascending:false}).limit(300);
+  if(error){$('#tabla').innerHTML=`<p class="err">${esc(error.message)}</p>`;return}
+  const pintar=()=>{const q=($('#q').value||'').toLowerCase();const f=data.filter(v=>!q||((v.clientes?.nombre_fantasia||'')+' '+(v.clientes?.razon_social||'')).toLowerCase().includes(q));
+    $('#tabla').innerHTML=f.length?`<table><thead><tr><th>Fecha</th><th>Cliente</th><th class="hide-s">Documento</th><th class="num">Neto</th><th class="num hide-s">ILA</th><th class="num">Total</th><th>Estado</th></tr></thead><tbody>${f.map(v=>`<tr class="click" data-id="${esc(v.id)}"><td style="white-space:nowrap">${esc(fmtFecha(v.fecha))}</td><td>${esc(v.clientes?.nombre_fantasia||v.clientes?.razon_social||'')}</td><td class="hide-s">${esc(DTE[v.tipo_dte]||v.tipo_dte)}</td><td class="num">${clp(v.neto)}</td><td class="num hide-s">${clp(v.ila)}</td><td class="num"><b>${clp(v.total)}</b></td><td><span class="pill">${esc(v.estado)}</span></td></tr>`).join('')}</tbody></table>`:'<div class="card">Aún no hay ventas. Crea la primera con “+ Nueva venta”.</div>';
+    document.querySelectorAll('#tabla tr.click').forEach(r=>r.addEventListener('click',()=>formVenta(data.find(v=>v.id===r.dataset.id))));};
+  pintar();$('#q').addEventListener('input',pintar);
+}
+async function formVenta(v={}){
+  const n=!v.id,ila=+(CFG.tasa_ila_cerveza||20.5),iva=+(CFG.tasa_iva||19);
+  const [c,p,l]=await Promise.all([sb.from('clientes').select('id,razon_social,nombre_fantasia,rut,condicion_pago_dias').eq('activo',true).order('razon_social'),
+    sb.from('v_productos').select('*').eq('activo',true).order('estilo'),
+    n?Promise.resolve({data:[]}):sb.from('venta_lineas').select('*').eq('venta_id',v.id).order('orden')]);
+  const CL=c.data||[],PR=p.data||[];let L=(l.data||[]).map(x=>({producto_id:x.producto_id,descripcion:x.descripcion,cantidad:+x.cantidad,precio_unit:+x.precio_unit,descuento_pct:+x.descuento_pct}));
+  if(!L.length)L=[{producto_id:'',descripcion:'',cantidad:1,precio_unit:0,descuento_pct:0}];
+  const nomC=x=>(x.nombre_fantasia?x.nombre_fantasia+' — ':'')+x.razon_social+(x.rut?' ('+x.rut+')':'');
+  const editable=n||v.estado==='borrador';
+  modal(`<h2 style="margin-top:0">${n?'Nueva venta':'Venta '+esc(fmtFecha(v.fecha))}</h2>
+  <div class="draft">Borrador: no se envía al SII.</div>
+  <form id="fv" class="form">
+    <div class="full"><label>Cliente *</label><input id="cli" list="lcli" placeholder="Escribe el nombre o RUT" value="${esc(v.cliente_id?nomC(CL.find(x=>x.id===v.cliente_id)||{razon_social:''}):'')}" required><datalist id="lcli">${CL.map(x=>`<option value="${esc(nomC(x))}">`).join('')}</datalist></div>
+    <div><label>Documento</label><select name="tipo_dte">${[33,34,39].map(t=>`<option value="${t}" ${(v.tipo_dte||33)===t?'selected':''}>${DTE[t]}</option>`).join('')}</select></div>
+    <div><label>Fecha</label><input type="date" name="fecha" value="${esc(v.fecha||fechaHoy())}"></div>
+    <div class="full scroll"><table class="lineas"><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio neto</th><th class="num">Dto %</th><th class="num">Neto</th><th class="num hide-s">Base ILA</th><th></th></tr></thead><tbody id="lin"></tbody></table>
+      <button type="button" class="sec mini" id="addl" style="margin-top:8px">+ Agregar producto</button></div>
+    <div class="full"><table class="tot" style="max-width:360px;margin-left:auto;border:0"><tbody id="tot"></tbody></table></div>
+    <div class="full"><label>Notas</label><textarea name="notas" rows="2">${esc(v.notas)}</textarea></div>
+    <div class="full err" id="fvErr"></div>
+    <div class="full bar">${editable?'<button>Guardar borrador</button>':''}<button type="button" class="sec" id="cx">Cerrar</button>${!n&&editable?'<button type="button" class="sec" id="del" style="margin-left:auto;color:var(--bad)">Eliminar borrador</button>':''}</div>
+  </form>`);
+  $('#cx').addEventListener('click',cerrar);
+  const calc=x=>{const pr=PR.find(q=>q.id===x.producto_id);const neto=Math.round(x.cantidad*x.precio_unit*(1-x.descuento_pct/100));
+    let b=0;if(pr){b=pr.base_ila_tipo==='porcentaje'?Math.round(neto*pr.base_ila_valor/100):Math.min(Math.round(pr.base_ila_valor*x.cantidad),neto)}
+    return {neto,base:b,ila:Math.round(b*ila/100),bu:x.cantidad?b/x.cantidad:0}};
+  const pintar=()=>{
+    $('#lin').innerHTML=L.map((x,i)=>{const r=calc(x);return `<tr data-i="${i}"><td style="min-width:200px"><select data-k="producto_id" ${editable?'':'disabled'}><option value="">Elegir…</option>${PR.map(q=>`<option value="${esc(q.id)}" ${q.id===x.producto_id?'selected':''}>${esc(q.nombre)}</option>`).join('')}</select></td>
+      <td><input data-k="cantidad" type="number" min="1" step="1" value="${esc(x.cantidad)}" style="width:70px" ${editable?'':'disabled'}></td>
+      <td><input data-k="precio_unit" type="number" min="0" step="1" value="${esc(x.precio_unit)}" style="width:110px" ${editable?'':'disabled'}></td>
+      <td><input data-k="descuento_pct" type="number" min="0" max="100" step="1" value="${esc(x.descuento_pct)}" style="width:64px" ${editable?'':'disabled'}></td>
+      <td class="num">${clp(r.neto)}</td><td class="num hide-s">${clp(r.base)}</td><td>${editable&&L.length>1?`<button type="button" class="sec mini" data-del="${i}" aria-label="Quitar">✕</button>`:''}</td></tr>`}).join('');
+    const t=L.reduce((a,x)=>{const r=calc(x);a.neto+=r.neto;a.base+=r.base;a.ila+=r.ila;return a},{neto:0,base:0,ila:0});
+    const tipo=+$('#fv [name=tipo_dte]').value,ex=tipo===34;const iv=ex?0:Math.round(t.neto*iva/100);t.iva=iv;t.total=t.neto+iv+t.ila;pintar.t=t;
+    $('#tot').innerHTML=`<tr><td>Neto</td><td class="num">${clp(t.neto)}</td></tr><tr><td>IVA ${ex?'(exenta)':iva+'%'}</td><td class="num">${clp(iv)}</td></tr><tr><td>ILA ${ila}% sobre ${clp(t.base)}</td><td class="num">${clp(t.ila)}</td></tr><tr><td><b>Total</b></td><td class="num"><b>${clp(t.total)}</b></td></tr>`;
+  };
+  $('#lin').addEventListener('change',e=>{const tr=e.target.closest('tr'),k=e.target.dataset.k;if(!tr||!k)return;const x=L[+tr.dataset.i];
+    if(k==='producto_id'){x.producto_id=e.target.value;const pr=PR.find(q=>q.id===x.producto_id);x.descripcion=pr?pr.nombre:'';x.precio_unit=pr&&pr.precio_neto!=null?Math.round(+pr.precio_neto):0}
+    else x[k]=+e.target.value||0;pintar()});
+  $('#lin').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!=null){L.splice(+d,1);pintar()}});
+  $('#addl').addEventListener('click',()=>{L.push({producto_id:'',descripcion:'',cantidad:1,precio_unit:0,descuento_pct:0});pintar()});
+  $('#fv [name=tipo_dte]').addEventListener('change',pintar);
+  if($('#del'))$('#del').addEventListener('click',async()=>{if($('#del').dataset.ok!=='1'){$('#del').dataset.ok='1';$('#del').textContent='¿Seguro? Toca otra vez';return}
+    const {error}=await sb.from('ventas').delete().eq('id',v.id);if(error){$('#fvErr').textContent=error.message;return}cerrar();toast('Borrador eliminado');vistaVentas()});
+  pintar();
+  $('#fv').addEventListener('submit',async e=>{e.preventDefault();$('#fvErr').textContent='';
+    const cl=CL.find(x=>nomC(x)===$('#cli').value);if(!cl){$('#fvErr').textContent='Elige un cliente de la lista.';return}
+    const ok=L.filter(x=>x.producto_id&&x.cantidad>0);if(!ok.length){$('#fvErr').textContent='Agrega al menos un producto.';return}
+    const t=pintar.t,fd=new FormData(e.target);
+    const o={cliente_id:cl.id,tipo_dte:+fd.get('tipo_dte'),fecha:fd.get('fecha'),condicion_pago_dias:cl.condicion_pago_dias,neto:t.neto,iva:t.iva,ila:t.ila,total:t.total,notas:(fd.get('notas')||'').trim()||null};
+    const r=n?await sb.from('ventas').insert(o).select().single():await sb.from('ventas').update(o).eq('id',v.id).select().single();
+    if(r.error){$('#fvErr').textContent=r.error.message;return}
+    const id=r.data.id;if(!n){const d=await sb.from('venta_lineas').delete().eq('venta_id',id);if(d.error){$('#fvErr').textContent=d.error.message;return}}
+    const rows=ok.map((x,i)=>{const c2=calc(x);return {venta_id:id,orden:i,producto_id:x.producto_id,descripcion:x.descripcion,cantidad:x.cantidad,precio_unit:x.precio_unit,descuento_pct:x.descuento_pct,base_ila_unit:Math.round(c2.bu*100)/100,neto:c2.neto,base_ila:c2.base,ila:c2.ila}});
+    const ins=await sb.from('venta_lineas').insert(rows);if(ins.error){$('#fvErr').textContent=ins.error.message;return}
+    cerrar();toast('Borrador guardado');vistaVentas();
   });
 }
 
