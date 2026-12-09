@@ -246,12 +246,13 @@ async function formEstilo(s={}){
 // ---------- Productos ----------
 async function vistaProductos(){
   const ila=+(CFG.tasa_ila_cerveza||20.5),iva=+(CFG.tasa_iva||19);
-  $('#app').innerHTML=`<h1>Productos</h1><p class="hint">Precio neto sin impuestos. La base del ILA es la parte del precio sobre la que se calcula el ${ila}% de ILA; el IVA (${iva}%) va sobre el neto completo.</p><div class="bar"><input class="search" id="q" placeholder="Buscar producto o SKU"><label class="chips"><label><input type="checkbox" id="ina"> Ver inactivos</label></label></div><div class="scroll" id="tabla"><p class="hint">Cargando…</p></div>`;
+  $('#app').innerHTML=`<h1>Productos</h1><p class="hint">Precio neto sin impuestos. La base del ILA es la parte del precio sobre la que se calcula el ${ila}% de ILA; el IVA (${iva}%) va sobre el neto completo.</p><div class="bar"><input class="search" id="q" placeholder="Buscar producto o SKU"><label class="chips"><label><input type="checkbox" id="ina"> Ver inactivos</label></label><button type="button" class="sec" id="blog">Logística por formato</button></div><div class="scroll" id="tabla"><p class="hint">Cargando…</p></div>`;
   const {data,error}=await sb.from('v_productos').select('*').order('estilo').order('formato_id');
   if(error){$('#tabla').innerHTML=`<p class="err">${esc(error.message)}</p>`;return}
+  $('#blog').addEventListener('click',formLogistica);
   const pintar=()=>{const q=($('#q').value||'').toLowerCase(),ina=$('#ina').checked;
     const f=data.filter(p=>(ina||p.activo)&&(!q||(p.nombre+' '+p.sku).toLowerCase().includes(q)));
-    $('#tabla').innerHTML=f.length?`<table><thead><tr><th>Producto</th><th class="hide-s">SKU</th><th class="num">Precio neto</th><th class="num">Base ILA</th><th class="num">ILA</th><th class="num">IVA</th><th class="num">Total</th></tr></thead><tbody>${f.map(p=>{const b=p.base_ila_neto,il=b==null?null:Math.round(b*ila/100),iv=p.precio_neto==null?null:Math.round(p.precio_neto*iva/100);return `<tr class="click" data-id="${esc(p.id)}"><td>${esc(p.nombre)}${p.activo?'':' <span class="pill off">inactivo</span>'}</td><td class="hide-s">${esc(p.sku)}</td><td class="num">${clp(p.precio_neto)}</td><td class="num">${b==null?'—':clp(b)+'<div class="hint">'+(p.base_ila_tipo==='porcentaje'?esc(+p.base_ila_valor)+'%':'monto fijo')+'</div>'}</td><td class="num">${clp(il)}</td><td class="num">${clp(iv)}</td><td class="num"><b>${p.precio_neto==null?'—':clp(+p.precio_neto+il+iv)}</b></td></tr>`}).join('')}</tbody></table>`:'<div class="card">No hay productos. Se crean solos al crear un estilo.</div>';
+    $('#tabla').innerHTML=f.length?`<table><thead><tr><th>Producto</th><th class="hide-s">SKU</th><th class="num">Precio neto</th><th class="num">Base ILA</th><th class="num">ILA</th><th class="num">IVA</th><th class="num">Total</th></tr></thead><tbody>${f.map(p=>{const b=p.base_ila_neto,il=b==null?null:Math.round(b*ila/100),iv=p.precio_neto==null?null:Math.round(p.precio_neto*iva/100);return `<tr class="click" data-id="${esc(p.id)}"><td>${esc(p.nombre)}${p.activo?'':' <span class="pill off">inactivo</span>'}</td><td class="hide-s">${esc(p.sku)}</td><td class="num">${clp(p.precio_neto)}</td><td class="num">${b==null?'—':clp(b)+'<div class="hint">'+(p.base_ila_tipo==='porcentaje'?esc(+p.base_ila_valor)+'%':p.base_ila_tipo==='logistica'?(p.logistica_neta==null?'falta logística':'precio − logística'):'monto fijo')+'</div>'}</td><td class="num">${clp(il)}</td><td class="num">${clp(iv)}</td><td class="num"><b>${p.precio_neto==null?'—':clp(+p.precio_neto+il+iv)}</b></td></tr>`}).join('')}</tbody></table>`:'<div class="card">No hay productos. Se crean solos al crear un estilo.</div>';
     document.querySelectorAll('#tabla tr.click').forEach(r=>r.addEventListener('click',()=>formProducto(data.find(p=>p.id===r.dataset.id))));};
   pintar();$('#q').addEventListener('input',pintar);$('#ina').addEventListener('change',pintar);
 }
@@ -261,7 +262,7 @@ function formProducto(p){
   <form id="fp" class="form">
     <div><label>Precio neto (sin IVA ni ILA)</label><input name="precio_neto" type="number" min="0" step="1" value="${esc(p.precio_neto)}"></div>
     <div><label>SKU</label><input name="sku" required value="${esc(p.sku)}"></div>
-    <div><label>Base afecta a ILA</label><select name="base_ila_tipo"><option value="porcentaje" ${p.base_ila_tipo==='porcentaje'?'selected':''}>% del precio neto</option><option value="monto" ${p.base_ila_tipo==='monto'?'selected':''}>Monto fijo en $</option></select></div>
+    <div><label>Base afecta a ILA</label><select name="base_ila_tipo"><option value="logistica" ${p.base_ila_tipo==='logistica'?'selected':''}>Precio menos logística del formato</option><option value="porcentaje" ${p.base_ila_tipo==='porcentaje'?'selected':''}>% del precio neto</option><option value="monto" ${p.base_ila_tipo==='monto'?'selected':''}>Monto fijo en $</option></select></div>
     <div><label id="lbv">Valor</label><input name="base_ila_valor" type="number" min="0" step="0.01" value="${esc(p.base_ila_valor)}"></div>
     <div class="full card" id="prev" style="background:#faf8f3"></div>
     <div class="full err" id="fpErr"></div>
@@ -269,9 +270,10 @@ function formProducto(p){
   </form>`);
   $('#cx').addEventListener('click',cerrar);
   const F=$('#fp');
-  const prev=()=>{const pn=+F.precio_neto.value||0,t=F.base_ila_tipo.value,v=+F.base_ila_valor.value||0;$('#lbv').textContent=t==='porcentaje'?'Porcentaje del neto afecto a ILA':'Monto afecto a ILA ($)';
-    const b=t==='porcentaje'?Math.round(pn*v/100):Math.min(v,pn),il=Math.round(b*ila/100),iv=Math.round(pn*iva/100);
-    $('#prev').innerHTML=`<b>Vista previa por unidad</b><table style="margin-top:8px"><tbody><tr><td>Neto</td><td class="num">${clp(pn)}</td></tr><tr><td>IVA ${iva}% (sobre ${clp(pn)})</td><td class="num">${clp(iv)}</td></tr><tr><td>ILA ${ila}% (sobre ${clp(b)})</td><td class="num">${clp(il)}</td></tr><tr><td><b>Total</b></td><td class="num"><b>${clp(pn+iv+il)}</b></td></tr></tbody></table>`};
+  const fm=FORMATOS.find(f=>f.id===p.formato_id),lg=fm&&fm.logistica_neta!=null?+fm.logistica_neta:null;
+  const prev=()=>{const pn=+F.precio_neto.value||0,t=F.base_ila_tipo.value,v=+F.base_ila_valor.value||0;F.base_ila_valor.parentElement.hidden=t==='logistica';$('#lbv').textContent=t==='porcentaje'?'Porcentaje del neto afecto a ILA':'Monto afecto a ILA ($)';
+    const b=t==='logistica'?(lg==null?pn:Math.max(pn-lg,0)):t==='porcentaje'?Math.round(pn*v/100):Math.min(v,pn),il=Math.round(b*ila/100),iv=Math.round(pn*iva/100);
+    $('#prev').innerHTML=`<b>Vista previa por unidad</b>${t==='logistica'?`<p class="hint">${lg==null?'Aún no ingresas la logística de '+esc(fm?fm.nombre:'este formato')+' (botón «Logística por formato»). Mientras tanto el ILA va sobre todo el neto.':'Cerveza '+clp(pn-lg>0?pn-lg:0)+' + logística '+clp(lg)}</p>`:''}<table style="margin-top:8px"><tbody><tr><td>Neto</td><td class="num">${clp(pn)}</td></tr><tr><td>IVA ${iva}% (sobre ${clp(pn)})</td><td class="num">${clp(iv)}</td></tr><tr><td>ILA ${ila}% (sobre ${clp(b)})</td><td class="num">${clp(il)}</td></tr><tr><td><b>Total</b></td><td class="num"><b>${clp(pn+iv+il)}</b></td></tr></tbody></table>`};
   F.addEventListener('input',prev);prev();
   F.addEventListener('submit',async e=>{e.preventDefault();
     const o={precio_neto:F.precio_neto.value===''?null:+F.precio_neto.value,sku:F.sku.value.trim(),base_ila_tipo:F.base_ila_tipo.value,base_ila_valor:+F.base_ila_valor.value||0};
@@ -281,6 +283,17 @@ function formProducto(p){
   });
 }
 
+function formLogistica(){
+  modal(`<h2 style="margin-top:0">Logística por formato</h2><p class="hint">Monto neto del servicio logístico (envase, etiqueta, flete…) que va en la factura como línea aparte, sin ILA. La cerveza (afecta a ILA) es el precio menos este monto.</p>
+  <form id="flg" class="form">${FORMATOS.map(f=>`<div><label>${esc(f.nombre)}</label><input name="f_${esc(f.id)}" type="number" min="0" step="1" value="${esc(f.logistica_neta)}" placeholder="$"></div>`).join('')}
+    <div class="full err" id="flgErr"></div>
+    <div class="full bar"><button>Guardar</button><button type="button" class="sec" id="cx">Cancelar</button></div></form>`);
+  $('#cx').addEventListener('click',cerrar);
+  $('#flg').addEventListener('submit',async e=>{e.preventDefault();const F=e.target;
+    for(const f of FORMATOS){const v=F['f_'+f.id].value,n=v===''?null:+v;if(n===(f.logistica_neta==null?null:+f.logistica_neta))continue;
+      const {error}=await sb.from('formatos').update({logistica_neta:n}).eq('id',f.id);if(error){$('#flgErr').textContent=error.message;return}f.logistica_neta=n}
+    cerrar();toast('Logística guardada');vistaProductos()});
+}
 
 // ---------- Ventas (borrador) ----------
 const DTE={33:'Factura',34:'Factura exenta',39:'Boleta',61:'Nota de crédito'};
@@ -320,7 +333,7 @@ async function formVenta(v={}){
   </form>`);
   $('#cx').addEventListener('click',cerrar);
   const calc=x=>{const pr=PR.find(q=>q.id===x.producto_id);const neto=Math.round(x.cantidad*x.precio_unit*(1-x.descuento_pct/100));
-    let b=0;if(pr){b=pr.base_ila_tipo==='porcentaje'?Math.round(neto*pr.base_ila_valor/100):Math.min(Math.round(pr.base_ila_valor*x.cantidad),neto)}
+    let b=0;if(pr){b=pr.base_ila_tipo==='logistica'?(pr.logistica_neta==null?neto:Math.max(neto-Math.round(pr.logistica_neta*x.cantidad),0)):pr.base_ila_tipo==='porcentaje'?Math.round(neto*pr.base_ila_valor/100):Math.min(Math.round(pr.base_ila_valor*x.cantidad),neto)}
     return {neto,base:b,ila:Math.round(b*ila/100),bu:x.cantidad?b/x.cantidad:0}};
   const pintar=()=>{
     $('#lin').innerHTML=L.map((x,i)=>{const r=calc(x);return `<tr data-i="${i}"><td style="min-width:200px"><select data-k="producto_id" ${editable?'':'disabled'}><option value="">Elegir…</option>${PR.map(q=>`<option value="${esc(q.id)}" ${q.id===x.producto_id?'selected':''}>${esc(q.nombre)}</option>`).join('')}</select></td>
