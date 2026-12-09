@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ERP Mauco</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f4ee;--card:#fff;--ink:#1b1a17;--mut:#6b675e;--line:#e2ded3;--acc:#b5651d;--acc2:#2f5d50;--bad:#b3261e;--ok:#2f7d32}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px max(4vw,14px);background:var(--ink);color:#fff}
+header b{font-weight:800;font-size:20px;letter-spacing:.2px}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{color:#e8e2d4;text-decoration:none;padding:8px 12px;border-radius:8px}
+nav a.on,nav a:hover{background:#ffffff1f;color:#fff}
+header .who{margin-left:auto;font-size:14px;color:#cfc8b8}
+main{max-width:1180px;margin:0 auto;padding:24px max(4vw,14px) 60px}
+h1{font-size:32px;line-height:1.1;margin:0 0 16px}
+h2{font-size:20px;margin:24px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpi .n{font-size:34px;font-weight:800;line-height:1}
+.kpi .l{color:var(--mut);font-size:14px;margin-top:6px}
+.kpi.warn .n{color:var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input,select,textarea{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);width:100%}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;font-weight:600;padding:10px 16px;border-radius:8px;border:0;background:var(--acc2);color:#fff;cursor:pointer;min-height:44px}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+button.mini{min-height:34px;padding:6px 10px;font-size:14px}
+button:disabled{opacity:.5;cursor:default}
+.search{flex:1 1 260px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600;background:#faf8f3}
+tr.click{cursor:pointer}tr.click:hover td{background:#fbf6ee}
+td.num,th.num{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.form label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.form .full{grid-column:1/-1}
+.hint{font-size:13px;color:var(--mut)}
+.err{color:var(--bad)}.okc{color:var(--ok)}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#efe9dc;color:var(--mut)}
+.pill.off{background:#f6dede;color:var(--bad)}
+.modal{position:fixed;inset:0;background:#0006;display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:9}
+.modal.open{display:flex}
+.modal .card{width:min(760px,100%)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff;color:var(--ink);font-size:15px}
+.chips input{width:auto}
+#login{max-width:380px;margin:10vh auto}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:10}
+.list li{margin:4px 0}
+@media(max-width:640px){.form{grid-template-columns:1fr}h1{font-size:26px}.hide-s{display:none}}
+</style>
+</head>
+<body>
+<header id="top" hidden>
+  <b>Mauco</b>
+  <nav id="nav">
+    <a href="#inicio">Inicio</a><a href="#clientes">Clientes</a><a href="#estilos">Estilos</a><a href="#productos">Productos</a>
+  </nav>
+  <span class="who" id="who"></span><button class="mini sec" id="salir">Salir</button>
+</header>
+<main id="app"><p class="hint">Cargando…</p></main>
+
+<div class="modal" id="modal"><div class="card" id="modalBody"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const SB_URL='https://mecukznnbbdpmxoiipji.supabase.co';
+const SB_KEY='sb_publishable_4e7ymwcToQOGi_uoSzkL1g_Zqd1Rp-N';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clp=n=>n==null||n===''?'—':'$'+Math.round(+n).toLocaleString('es-CL');
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',2600)};
+const modal=html=>{$('#modalBody').innerHTML=html;$('#modal').classList.add('open')};
+const cerrar=()=>$('#modal').classList.remove('open');
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')cerrar()});
+let CFG={},FORMATOS=[];
+
+// ---------- RUT ----------
+const rutLimpio=r=>String(r||'').toUpperCase().replace(/[^0-9K]/g,'');
+function rutValido(r){const x=rutLimpio(r);if(x.length<2)return false;const c=x.slice(0,-1),dv=x.slice(-1);if(!/^\d+$/.test(c))return false;let s=0,m=2;for(let i=c.length-1;i>=0;i--){s+=+c[i]*m;m=m===7?2:m+1}const r2=11-(s%11);return dv===(r2===11?'0':r2===10?'K':String(r2))}
+function rutFmt(r){const x=rutLimpio(r);if(x.length<2)return x;return x.slice(0,-1).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+'-'+x.slice(-1)}
+
+// ---------- Login ----------
+const SIN_RED='No se pudo conectar con el servidor. Si lo abriste dentro de la app de Claude, descarga el archivo y ábrelo con doble clic en Chrome, Edge o Safari.';
+async function vistaLogin(msg=''){
+  $('#top').hidden=true;
+  $('#app').innerHTML=`<div id="login" class="card"><h1>ERP Mauco</h1>
+  <p class="hint">Entra con el mismo correo y clave de la app de barriles.</p>
+  <form id="fl"><p><input id="em" type="email" placeholder="Correo" autocomplete="username" required></p>
+  <p><input id="pw" type="password" placeholder="Clave" autocomplete="current-password" required></p>
+  <p class="err">${esc(msg)}</p><button>Entrar</button></form></div>`;
+  $('#fl').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;b.textContent='Conectando…';
+    try{const r=await Promise.race([sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),12000))]);
+      if(r.error){vistaLogin(/fetch|network/i.test(r.error.message)?SIN_RED:'Correo o clave incorrectos.')}else iniciar()}
+    catch(err){vistaLogin(SIN_RED)}});
+}
+$('#salir').addEventListener('click',async()=>{await sb.auth.signOut();vistaLogin()});
+
+async function iniciar(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)return vistaLogin();
+  const {data:ok}=await sb.rpc('es_usuario_erp');
+  if(!ok){await sb.auth.signOut();return vistaLogin('Tu correo todavía no tiene acceso al ERP. Pídele a Daniela que te agregue.')}
+  $('#top').hidden=false;$('#who').textContent=session.user.email;
+  const [c,f]=await Promise.all([sb.from('configuracion').select('*'),sb.from('formatos').select('*').eq('activo',true).order('orden')]);
+  CFG=Object.fromEntries((c.data||[]).map(r=>[r.clave,r.valor]));FORMATOS=f.data||[];
+  router();
+}
+window.addEventListener('hashchange',router);
+function router(){
+  const v=(location.hash||'#inicio').slice(1);
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));
+  ({inicio:vistaInicio,clientes:vistaClientes,estilos:vistaEstilos,productos:vistaProductos}[v]||vistaInicio)();
+}
+
+// ---------- Inicio ----------
+async function vistaInicio(){
+  $('#app').innerHTML='<h1>Hoy en Mauco</h1><p class="hint">Cargando…</p>';
+  const [cl,sinMail,sinRut,es,pr,sinPrecio]=await Promise.all([
+    sb.from('clientes').select('id',{count:'exact',head:true}).eq('activo',true),
+    sb.from('clientes').select('id',{count:'exact',head:true}).eq('activo',true).or('email_cobranza.is.null,email_cobranza.eq.'),
+    sb.from('clientes').select('id',{count:'exact',head:true}).eq('activo',true).is('rut',null),
+    sb.from('estilos').select('id',{count:'exact',head:true}).eq('activo',true),
+    sb.from('productos').select('id',{count:'exact',head:true}).eq('activo',true),
+    sb.from('productos').select('id',{count:'exact',head:true}).eq('activo',true).is('precio_neto',null)]);
+  const k=(n,l,w,h)=>`<a href="${h}" style="text-decoration:none;color:inherit"><div class="card kpi ${w?'warn':''}"><div class="n">${n??0}</div><div class="l">${l}</div></div></a>`;
+  $('#app').innerHTML=`<h1>Hoy en Mauco</h1>
+  <div class="grid">${k(cl.count,'Clientes activos',0,'#clientes')}${k(es.count,'Estilos',0,'#estilos')}${k(pr.count,'Productos a la venta',0,'#productos')}</div>
+  <h2>Por ordenar</h2>
+  <div class="grid">${k(sinMail.count,'Clientes sin correo de cobranza',sinMail.count>0,'#clientes')}${k(sinRut.count,'Clientes sin RUT',sinRut.count>0,'#clientes')}${k(sinPrecio.count,'Productos sin precio',sinPrecio.count>0,'#productos')}</div>
+  <h2>Próximamente aquí</h2>
+  <div class="card"><ul class="list"><li>Facturas por vencer y vencidas, con los correos de cobranza enviados.</li><li>Folios disponibles en el SII y aviso cuando queden menos de ${esc(CFG.folios_alerta||50)}.</li><li>Ventas por local, estilo y formato.</li></ul></div>`;
+}
+
+// ---------- Clientes ----------
+let CLI=[];
+async function vistaClientes(){
+  $('#app').innerHTML=`<h1>Clientes</h1><div class="bar"><input class="search" id="q" placeholder="Buscar por nombre, RUT o comuna"><button id="nuevo">+ Nuevo cliente</button></div><div class="scroll" id="tabla"><p class="hint">Cargando…</p></div>`;
+  $('#nuevo').addEventListener('click',()=>formCliente());
+  const {data,error}=await sb.from('clientes').select('*').order('razon_social');
+  if(error){$('#tabla').innerHTML=`<p class="err">${esc(error.message)}</p>`;return}
+  CLI=data;pintarClientes();
+  $('#q').addEventListener('input',pintarClientes);
+}
+function pintarClientes(){
+  const q=($('#q').value||'').toLowerCase().trim(),qr=rutLimpio(q);
+  const f=CLI.filter(c=>!q||[c.razon_social,c.nombre_fantasia,c.comuna,c.ciudad].some(x=>(x||'').toLowerCase().includes(q))||(qr.length>3&&rutLimpio(c.rut).includes(qr)));
+  $('#tabla').innerHTML=`<p class="hint">${f.length} de ${CLI.length}</p><table><thead><tr><th>Cliente</th><th>RUT</th><th class="hide-s">Comuna</th><th class="hide-s">Cobranza</th><th class="num">Pago</th></tr></thead><tbody>${f.map(c=>`<tr class="click" data-id="${esc(c.id)}"><td>${esc(c.nombre_fantasia||c.razon_social)}${c.nombre_fantasia?`<div class="hint">${esc(c.razon_social)}</div>`:''}${c.activo?'':' <span class="pill off">inactivo</span>'}</td><td style="white-space:nowrap">${esc(c.rut||'—')}</td><td class="hide-s">${esc(c.comuna||c.ciudad||'')}</td><td class="hide-s">${c.email_cobranza?esc(c.email_cobranza):'<span class="pill">falta</span>'}</td><td class="num">${esc(c.condicion_pago_dias)} días</td></tr>`).join('')}</tbody></table>`;
+  document.querySelectorAll('#tabla tr.click').forEach(r=>r.addEventListener('click',()=>formCliente(CLI.find(c=>c.id===r.dataset.id))));
+}
+function formCliente(c={}){
+  const n=!c.id;
+  modal(`<h2 style="margin-top:0">${n?'Nuevo cliente':'Editar cliente'}</h2>
+  <form id="fc" class="form">
+    <div><label>RUT</label><input name="rut" value="${esc(c.rut)}" placeholder="76.123.456-7"><div class="hint" id="rutMsg"></div></div>
+    <div><label>Condición de pago (días)</label><select name="condicion_pago_dias">${[0,7,10,14,15,30,45,60].map(d=>`<option ${+c.condicion_pago_dias===d||(n&&d===30)?'selected':''} value="${d}">${d===0?'Contado':d+' días'}</option>`).join('')}</select></div>
+    <div class="full"><label>Razón social *</label><input name="razon_social" required value="${esc(c.razon_social)}"></div>
+    <div><label>Nombre del local</label><input name="nombre_fantasia" value="${esc(c.nombre_fantasia)}" placeholder="Ej. Ladera Pizzería"></div>
+    <div><label>Giro</label><input name="giro" value="${esc(c.giro)}"></div>
+    <div class="full"><label>Dirección</label><input name="direccion" value="${esc(c.direccion)}"></div>
+    <div><label>Comuna</label><input name="comuna" value="${esc(c.comuna)}"></div>
+    <div><label>Teléfono</label><input name="telefono" value="${esc(c.telefono)}"></div>
+    <div><label>Correo de cobranza</label><input type="email" name="email_cobranza" value="${esc(c.email_cobranza)}" placeholder="pagos@local.cl"></div>
+    <div><label>Correo intercambio DTE</label><input type="email" name="email_dte" value="${esc(c.email_dte)}"></div>
+    <div class="full"><label>Notas</label><textarea name="notas" rows="2">${esc(c.notas)}</textarea></div>
+    ${n?'':`<div class="full"><label class="chips"><label><input type="checkbox" name="activo" ${c.activo?'checked':''}> Cliente activo</label></label></div>`}
+    <div class="full err" id="fcErr"></div>
+    <div class="full bar"><button>Guardar</button><button type="button" class="sec" id="cx">Cancelar</button></div>
+  </form>`);
+  $('#cx').addEventListener('click',cerrar);
+  const ri=$('#fc [name=rut]');
+  const chk=()=>{const v=ri.value.trim();if(!v){$('#rutMsg').textContent='';return true}
+    if(!rutValido(v)){$('#rutMsg').innerHTML='<span class="err">RUT no válido (revisa el dígito verificador)</span>';return false}
+    const dup=CLI.find(x=>x.id!==c.id&&rutLimpio(x.rut)===rutLimpio(v));
+    $('#rutMsg').innerHTML=dup?`<span class="err">Ya existe: ${esc(dup.razon_social)}</span>`:'<span class="okc">RUT válido</span>';return !dup};
+  ri.addEventListener('blur',()=>{if(rutValido(ri.value))ri.value=rutFmt(ri.value);chk()});ri.addEventListener('input',chk);chk();
+  $('#fc').addEventListener('submit',async e=>{e.preventDefault();if(!chk())return;
+    const fd=new FormData(e.target),o={};
+    for(const k of ['rut','razon_social','nombre_fantasia','giro','direccion','comuna','telefono','email_cobranza','email_dte','notas'])o[k]=(fd.get(k)||'').trim()||null;
+    o.condicion_pago_dias=+fd.get('condicion_pago_dias');if(!n)o.activo=!!fd.get('activo');
+    const q=n?sb.from('clientes').insert(o):sb.from('clientes').update(o).eq('id',c.id);
+    const {error}=await q;if(error){$('#fcErr').textContent=error.message;return}
+    cerrar();toast('Cliente guardado');vistaClientes();
+  });
+}
+
+// ---------- Estilos ----------
+const codFmt=f=>({botella:'B',lata:'L',barril:'K',granel:'G',otro:'X'}[f.envase]||'X')+String(f.envase==='barril'||f.envase==='granel'?Math.round(f.volumen_litros):Math.round(f.volumen_litros*1000));
+const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'').slice(0,8)||'EST';
+async function vistaEstilos(){
+  $('#app').innerHTML=`<h1>Estilos</h1><div class="bar"><input class="search" id="q" placeholder="Buscar estilo"><button id="nuevo">+ Nuevo estilo</button></div><div class="scroll" id="tabla"><p class="hint">Cargando…</p></div>`;
+  $('#nuevo').addEventListener('click',()=>formEstilo());
+  const [e,p]=await Promise.all([sb.from('estilos').select('*').order('nombre'),sb.from('v_productos').select('estilo_id,formato,activo')]);
+  if(e.error){$('#tabla').innerHTML=`<p class="err">${esc(e.error.message)}</p>`;return}
+  const por={};(p.data||[]).filter(x=>x.activo).forEach(x=>(por[x.estilo_id]??=[]).push(x.formato));
+  const pintar=()=>{const q=($('#q').value||'').toLowerCase();const f=e.data.filter(s=>!q||(s.nombre+' '+(s.nombre_comercial||'')+' '+(s.tipo||'')).toLowerCase().includes(q));
+    $('#tabla').innerHTML=f.length?`<table><thead><tr><th>Estilo</th><th class="hide-s">Tipo</th><th class="num">ABV</th><th>Formatos</th></tr></thead><tbody>${f.map(s=>`<tr class="click" data-id="${esc(s.id)}"><td><b>${esc(s.nombre)}</b>${s.nombre_comercial?` <span class="hint">(${esc(s.nombre_comercial)})</span>`:''}${s.activo?'':' <span class="pill off">inactivo</span>'}</td><td class="hide-s">${esc(s.tipo||'')}</td><td class="num">${s.abv!=null?esc(s.abv)+'%':'—'}</td><td>${(por[s.id]||[]).map(x=>`<span class="pill">${esc(x)}</span>`).join(' ')||'—'}</td></tr>`).join('')}</tbody></table>`:'<div class="card">Aún no hay estilos. Crea el primero con “+ Nuevo estilo”.</div>';
+    document.querySelectorAll('#tabla tr.click').forEach(r=>r.addEventListener('click',()=>formEstilo(e.data.find(s=>s.id===r.dataset.id))));};
+  pintar();$('#q').addEventListener('input',pintar);
+}
+async function formEstilo(s={}){
+  const n=!s.id;let prods=[];
+  if(!n){const {data}=await sb.from('productos').select('*').eq('estilo_id',s.id);prods=data||[]}
+  const tiene=id=>prods.find(p=>p.formato_id===id&&p.activo);
+  modal(`<h2 style="margin-top:0">${n?'Nuevo estilo':'Editar estilo'}</h2>
+  <form id="fe" class="form">
+    <div><label>Nombre del estilo *</label><input name="nombre" required value="${esc(s.nombre)}" placeholder="Ej. Hazy IPA"></div>
+    <div><label>Nombre comercial</label><input name="nombre_comercial" value="${esc(s.nombre_comercial)}" placeholder="Ej. Mata Piojos"></div>
+    <div><label>Tipo</label><input name="tipo" value="${esc(s.tipo)}" placeholder="IPA, Lager, Stout…"></div>
+    <div><label>Graduación (% ABV)</label><input name="abv" type="number" step="0.1" min="0" max="20" value="${esc(s.abv)}"></div>
+    <div class="full"><label>Descripción</label><textarea name="descripcion" rows="2">${esc(s.descripcion)}</textarea></div>
+    <div class="full"><label>¿En qué formatos se vende?</label><div class="chips">${FORMATOS.map(f=>`<label><input type="checkbox" name="fmt" value="${f.id}" ${tiene(f.id)||(n&&f.envase!=='granel'&&f.nombre!=='Barril 20 L')?'checked':''}> ${esc(f.nombre)}</label>`).join('')}</div>
+    <div class="hint">Se crea un producto por cada formato marcado. El precio y la base del ILA los ajustas después en Productos.</div></div>
+    ${n?'':`<div class="full"><div class="chips"><label><input type="checkbox" name="activo" ${s.activo?'checked':''}> Estilo activo</label></div></div>`}
+    <div class="full err" id="feErr"></div>
+    <div class="full bar"><button>Guardar</button><button type="button" class="sec" id="cx">Cancelar</button></div>
+  </form>`);
+  $('#cx').addEventListener('click',cerrar);
+  $('#fe').addEventListener('submit',async e=>{e.preventDefault();const fd=new FormData(e.target);
+    const o={nombre:fd.get('nombre').trim(),nombre_comercial:(fd.get('nombre_comercial')||'').trim()||null,tipo:(fd.get('tipo')||'').trim()||null,abv:fd.get('abv')===''?null:+fd.get('abv'),descripcion:(fd.get('descripcion')||'').trim()||null};
+    if(!n)o.activo=!!fd.get('activo');
+    const r=n?await sb.from('estilos').insert(o).select().single():await sb.from('estilos').update(o).eq('id',s.id).select().single();
+    if(r.error){$('#feErr').textContent=r.error.message.includes('duplicate')?'Ya existe un estilo con ese nombre.':r.error.message;return}
+    const id=r.data.id,sel=fd.getAll('fmt').map(Number);
+    for(const f of FORMATOS){const p=prods.find(x=>x.formato_id===f.id);
+      if(sel.includes(f.id)&&!p){const {error}=await sb.from('productos').insert({estilo_id:id,formato_id:f.id,sku:slug(o.nombre)+'-'+codFmt(f)});if(error){$('#feErr').textContent=error.message;return}}
+      else if(p&&p.activo!==sel.includes(f.id))await sb.from('productos').update({activo:sel.includes(f.id)}).eq('id',p.id);}
+    cerrar();toast('Estilo guardado');vistaEstilos();
+  });
+}
+
+// ---------- Productos ----------
+async function vistaProductos(){
+  const ila=+(CFG.tasa_ila_cerveza||20.5),iva=+(CFG.tasa_iva||19);
+  $('#app').innerHTML=`<h1>Productos</h1><p class="hint">Precio neto sin impuestos. La base del ILA es la parte del precio sobre la que se calcula el ${ila}% de ILA; el IVA (${iva}%) va sobre el neto completo.</p><div class="bar"><input class="search" id="q" placeholder="Buscar producto o SKU"><label class="chips"><label><input type="checkbox" id="ina"> Ver inactivos</label></label></div><div class="scroll" id="tabla"><p class="hint">Cargando…</p></div>`;
+  const {data,error}=await sb.from('v_productos').select('*').order('estilo').order('formato_id');
+  if(error){$('#tabla').innerHTML=`<p class="err">${esc(error.message)}</p>`;return}
+  const pintar=()=>{const q=($('#q').value||'').toLowerCase(),ina=$('#ina').checked;
+    const f=data.filter(p=>(ina||p.activo)&&(!q||(p.nombre+' '+p.sku).toLowerCase().includes(q)));
+    $('#tabla').innerHTML=f.length?`<table><thead><tr><th>Producto</th><th class="hide-s">SKU</th><th class="num">Precio neto</th><th class="num">Base ILA</th><th class="num">ILA</th><th class="num">IVA</th><th class="num">Total</th></tr></thead><tbody>${f.map(p=>{const b=p.base_ila_neto,il=b==null?null:Math.round(b*ila/100),iv=p.precio_neto==null?null:Math.round(p.precio_neto*iva/100);return `<tr class="click" data-id="${esc(p.id)}"><td>${esc(p.nombre)}${p.activo?'':' <span class="pill off">inactivo</span>'}</td><td class="hide-s">${esc(p.sku)}</td><td class="num">${clp(p.precio_neto)}</td><td class="num">${b==null?'—':clp(b)+'<div class="hint">'+(p.base_ila_tipo==='porcentaje'?esc(+p.base_ila_valor)+'%':'monto fijo')+'</div>'}</td><td class="num">${clp(il)}</td><td class="num">${clp(iv)}</td><td class="num"><b>${p.precio_neto==null?'—':clp(+p.precio_neto+il+iv)}</b></td></tr>`}).join('')}</tbody></table>`:'<div class="card">No hay productos. Se crean solos al crear un estilo.</div>';
+    document.querySelectorAll('#tabla tr.click').forEach(r=>r.addEventListener('click',()=>formProducto(data.find(p=>p.id===r.dataset.id))));};
+  pintar();$('#q').addEventListener('input',pintar);$('#ina').addEventListener('change',pintar);
+}
+function formProducto(p){
+  const ila=+(CFG.tasa_ila_cerveza||20.5),iva=+(CFG.tasa_iva||19);
+  modal(`<h2 style="margin-top:0">${esc(p.nombre)}</h2><p class="hint">SKU ${esc(p.sku)}</p>
+  <form id="fp" class="form">
+    <div><label>Precio neto (sin IVA ni ILA)</label><input name="precio_neto" type="number" min="0" step="1" value="${esc(p.precio_neto)}"></div>
+    <div><label>SKU</label><input name="sku" required value="${esc(p.sku)}"></div>
+    <div><label>Base afecta a ILA</label><select name="base_ila_tipo"><option value="porcentaje" ${p.base_ila_tipo==='porcentaje'?'selected':''}>% del precio neto</option><option value="monto" ${p.base_ila_tipo==='monto'?'selected':''}>Monto fijo en $</option></select></div>
+    <div><label id="lbv">Valor</label><input name="base_ila_valor" type="number" min="0" step="0.01" value="${esc(p.base_ila_valor)}"></div>
+    <div class="full card" id="prev" style="background:#faf8f3"></div>
+    <div class="full err" id="fpErr"></div>
+    <div class="full bar"><button>Guardar</button><button type="button" class="sec" id="cx">Cancelar</button></div>
+  </form>`);
+  $('#cx').addEventListener('click',cerrar);
+  const F=$('#fp');
+  const prev=()=>{const pn=+F.precio_neto.value||0,t=F.base_ila_tipo.value,v=+F.base_ila_valor.value||0;$('#lbv').textContent=t==='porcentaje'?'Porcentaje del neto afecto a ILA':'Monto afecto a ILA ($)';
+    const b=t==='porcentaje'?Math.round(pn*v/100):Math.min(v,pn),il=Math.round(b*ila/100),iv=Math.round(pn*iva/100);
+    $('#prev').innerHTML=`<b>Vista previa por unidad</b><table style="margin-top:8px"><tbody><tr><td>Neto</td><td class="num">${clp(pn)}</td></tr><tr><td>IVA ${iva}% (sobre ${clp(pn)})</td><td class="num">${clp(iv)}</td></tr><tr><td>ILA ${ila}% (sobre ${clp(b)})</td><td class="num">${clp(il)}</td></tr><tr><td><b>Total</b></td><td class="num"><b>${clp(pn+iv+il)}</b></td></tr></tbody></table>`};
+  F.addEventListener('input',prev);prev();
+  F.addEventListener('submit',async e=>{e.preventDefault();
+    const o={precio_neto:F.precio_neto.value===''?null:+F.precio_neto.value,sku:F.sku.value.trim(),base_ila_tipo:F.base_ila_tipo.value,base_ila_valor:+F.base_ila_valor.value||0};
+    if(o.base_ila_tipo==='porcentaje'&&o.base_ila_valor>100){$('#fpErr').textContent='El porcentaje no puede pasar de 100.';return}
+    const {error}=await sb.from('productos').update(o).eq('id',p.id);if(error){$('#fpErr').textContent=error.message;return}
+    cerrar();toast('Producto guardado');vistaProductos();
+  });
+}
+
+sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')vistaLogin()});
+iniciar();
+}
+</script>
+</body>
+</html>
